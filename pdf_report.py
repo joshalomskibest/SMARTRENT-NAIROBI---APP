@@ -1,5 +1,6 @@
 """Builds the one-page PDF summary of a rent estimate (uses reportlab)."""
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 from reportlab.graphics.shapes import Drawing, Line, Rect, String
 from reportlab.lib import colors
@@ -65,11 +66,15 @@ def build_pdf(d):
 
     story = []
 
+    prepared = ""
+    if d.get("prepared_for"):
+        prepared = "<br/>Prepared for " + escape(d["prepared_for"])
+
     # Header band
     head = Table(
         [[Paragraph('<font color="white" size="17"><b>SmartRent Nairobi</b></font><br/>'
                     '<font color="white" size="9">Rent estimate summary</font>', body),
-          Paragraph(f'<font color="white" size="9">{d["date"]}</font>',
+          Paragraph(f'<font color="white" size="9">{d["date"]}{prepared}</font>',
                     ParagraphStyle("r", parent=body, alignment=2))]],
         colWidths=[width * 0.7, width * 0.3],
     )

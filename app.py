@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from about import render_about
+from auth import current_user, render_login, sign_out
 from market import render_market_report
 from pdf_report import build_pdf
 
@@ -149,6 +150,18 @@ HERO_HTML = (
 )
 st.markdown(HERO_HTML, unsafe_allow_html=True)
 
+# ---------- Sign-in gate: nothing below shows until the user has signed in ----------
+user = current_user()
+if not user:
+    render_login()
+    st.stop()
+
+who, out = st.columns([4, 1])
+who.caption(f"Signed in as **{user['name']}** ({user['email']})")
+if out.button("Sign out"):
+    sign_out()
+    st.rerun()
+
 tab_estimate, tab_market, tab_about = st.tabs(["Estimate rent", "Market report", "About"])
 
 with tab_market:
@@ -280,6 +293,7 @@ with tab_estimate:
         try:
             report = {
                 "date": date.today().strftime("%d %B %Y"),
+                "prepared_for": user["name"],
                 "predicted": predicted, "low": low, "high": high,
                 "typical_error": TYPICAL_ERROR,
                 "asking": asking_rent if verdict else 0,
