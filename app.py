@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from about import render_about
-from auth import current_user, render_login, sign_out
+from auth import current_user, render_login, safe_md, sign_out
 from market import render_market_report
 from pdf_report import build_pdf
 
@@ -156,8 +156,8 @@ if not user:
     render_login()
     st.stop()
 
-who, out = st.columns([4, 1])
-who.caption(f"Signed in as **{user['name']}** ({user['email']})")
+welcome, out = st.columns([4, 1], vertical_alignment="center")
+welcome.markdown(f"### Welcome, {safe_md(user['name'])} \U0001F44B")
 if out.button("Sign out"):
     sign_out()
     st.rerun()

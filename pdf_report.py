@@ -66,15 +66,11 @@ def build_pdf(d):
 
     story = []
 
-    prepared = ""
-    if d.get("prepared_for"):
-        prepared = "<br/>Prepared for " + escape(d["prepared_for"])
-
     # Header band
     head = Table(
         [[Paragraph('<font color="white" size="17"><b>SmartRent Nairobi</b></font><br/>'
                     '<font color="white" size="9">Rent estimate summary</font>', body),
-          Paragraph(f'<font color="white" size="9">{d["date"]}{prepared}</font>',
+          Paragraph(f'<font color="white" size="9">{d["date"]}</font>',
                     ParagraphStyle("r", parent=body, alignment=2))]],
         colWidths=[width * 0.7, width * 0.3],
     )
@@ -85,6 +81,8 @@ def build_pdf(d):
         ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
     ]))
     story += [head, Spacer(1, 10)]
+    if d.get("prepared_for"):
+        story += [Paragraph(f'Report prepared for: <b>{escape(d["prepared_for"])}</b>', body)]
 
     # Estimate
     story += [
