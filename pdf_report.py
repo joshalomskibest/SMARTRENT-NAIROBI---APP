@@ -94,6 +94,10 @@ def build_pdf(d):
         Spacer(1, 6),
         _range_drawing(d["low"], d["predicted"], d["high"], d.get("asking") or 0, width),
     ]
+    if d.get("gb_pred"):
+        story += [Paragraph(
+            f'Model estimates: Gradient Boosting {_kes(d["gb_pred"])}, Linear Regression '
+            f'{_kes(d["lr_pred"])}. {escape(d.get("agreement", ""))}', small)]
 
     # Verdict
     if d.get("verdict"):
@@ -149,8 +153,8 @@ def build_pdf(d):
     # Model note and disclaimer
     story += [
         Paragraph("About this estimate", h2),
-        Paragraph("Produced by a Gradient Boosting machine learning model trained on 1,790 Nairobi-area "
-                  "apartment listings. It cannot see the condition, finish, view or management of a "
+        Paragraph("Produced by combining two machine learning models (80% Gradient Boosting and 20% "
+                  "Linear Regression) trained on 1,790 Nairobi-area apartment listings. It cannot see the condition, finish, view or management of a "
                   "building, and each amenity counts equally. Figures are asking rents, not final "
                   "agreed rents.", body),
         Spacer(1, 8),

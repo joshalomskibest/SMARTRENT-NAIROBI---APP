@@ -4,10 +4,11 @@ import streamlit as st
 
 # Cross-validated results (5-fold) from the Colab notebook
 MODEL_RESULTS = pd.DataFrame({
-    "Model": ["Linear Regression", "Random Forest (tuned)", "Gradient Boosting (tuned)"],
-    "Typical miss (KSh)": [18379, 17866, 17115],
-    "Explained (R²)": [0.715, 0.719, 0.739],
-    "Used in app": ["", "", "Yes"],
+    "Model": ["Linear Regression", "Random Forest (tuned)", "Gradient Boosting (tuned)",
+              "Combined (80% Gradient Boosting + 20% Linear Regression)"],
+    "Typical miss (KSh)": [18379, 17866, 17115, 17045],
+    "Explained (R²)": [0.715, 0.719, 0.739, 0.743],
+    "Used in app": ["", "", "", "Yes"],
 })
 
 BLUE = "#338ced"
@@ -23,7 +24,7 @@ def _comparison_chart():
         .encode(
             x=alt.X("Typical miss (KSh):Q", title="Typical miss in KSh (shorter is better)",
                     axis=alt.Axis(format=",.0f"), scale=alt.Scale(domain=[0, 20000])),
-            y=alt.Y("Model:N", sort=None, title=None),
+            y=alt.Y("Model:N", sort=None, title=None, axis=alt.Axis(labelLimit=330)),
             color=alt.Color("Chosen:N", legend=alt.Legend(title=None, orient="bottom"),
                             scale=alt.Scale(domain=["Used in this app", "Compared"],
                                             range=[BLUE, GREY])),
@@ -52,18 +53,21 @@ def render_about():
         )
 
     with st.container(border=True):
-        st.subheader("Why Gradient Boosting")
+        st.subheader("Why a combined estimate")
         st.write(
             "Three models were trained on the same data and judged on listings they had not seen "
             "(5-fold cross-validation). Gradient Boosting, built from many small decision trees that "
-            "each correct the mistakes of the last, missed by the least."
+            "each correct the mistakes of the last, missed by the least on its own. The app combines it "
+            "with Linear Regression (80% and 20%), a simple model that makes different mistakes. "
+            "That lowers the error very slightly and gives a second opinion: when the two models "
+            "disagree strongly, the app warns you."
         )
         st.altair_chart(_comparison_chart())
         st.dataframe(MODEL_RESULTS.drop(columns="Used in app"), hide_index=True)
         st.caption(
             "Typical miss is the average gap between estimate and real rent. R² is the share of the "
-            "variation in rents the model explains (1.0 would be perfect). The three models are "
-            "close, so the gain is real but modest."
+            "variation in rents the model explains (1.0 would be perfect). The models are close, "
+            "so the gain from combining is small (about KSh 70); the main benefit is the second opinion."
         )
 
     with st.container(border=True):

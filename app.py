@@ -20,10 +20,11 @@ def load_artifacts():
     model = joblib.load("smartrent_gb_model.joblib")
     columns = joblib.load("model_columns.joblib")
     distance_lookup = joblib.load("neighborhood_distance.joblib")
-    return model, columns, distance_lookup
+    lr_model = joblib.load("smartrent_lr_model.joblib")
+    return model, columns, distance_lookup, lr_model
 
 
-model, model_columns, distance_lookup = load_artifacts()
+model, model_columns, distance_lookup, lr_model = load_artifacts()
 
 
 @st.cache_data
@@ -39,7 +40,7 @@ def load_neighborhood_stats():
 @st.cache_data
 def load_error_profile():
     # Cross-validated error of the final model: {"mae": ..., "median_ape": ..., "p75_ape": ...}
-    with open("model_error.json") as f:
+    with open("model_error_blend.json") as f:
         return json.load(f)
 
 
@@ -90,6 +91,12 @@ error_profile = load_error_profile()
 TYPICAL_ERROR = round(error_profile["mae"], -2)   # typical miss, in KSh
 FAIR_BAND = error_profile["median_ape"]           # half of estimates are within this % of the real rent
 CLEAR_BAND = error_profile["p75_ape"]             # three quarters are within this %
+AGREE_GAP = error_profile["gap_p75"]              # the two models usually differ by less than this
+WIDE_GAP = error_profile["gap_p90"]               # nine in ten listings differ by less than this
+
+# The combined estimate: mostly Gradient Boosting, with Linear Regression as a second opinion
+WEIGHT_GB = 0.8
+WEIGHT_LR = 0.2
 
 
 def judge_price(asking, predicted):
@@ -206,10 +213,14 @@ with tab_estimate:
             sq_mtrs, bedrooms, bathrooms, age, len(amenities),
             distance, neighborhood, SECURITY_OPTIONS[security_label],
         )
-        predicted = float(model.predict(row)[0])
+        gb_pred = float(model.predict(row)[0])
+        lr_pred = max(float(lr_model.predict(row)[0]), 0.0)
+        predicted = WEIGHT_GB * gb_pred + WEIGHT_LR * lr_pred
         # Keep the result so the page (and the PDF button) survive the rerun a download triggers
         st.session_state["result"] = {
             "predicted": predicted,
+            "gb_pred": gb_pred,
+            "lr_pred": lr_pred,
             "asking": float(asking_rent),
             "neighborhood": neighborhood,
             "security": security_label,
@@ -222,6 +233,8 @@ with tab_estimate:
         }
 
     result = st.session_state.get("result")
+    if result and "gb_pred" not in result:
+        result = None  # an older result from before the update
     if result:
         predicted = result["predicted"]
         asking_rent = result["asking"]
@@ -234,6 +247,23 @@ with tab_estimate:
             f"In testing, estimates were typically off by about KSh {TYPICAL_ERROR:,}. "
             "The range is where about half of real rents fell in testing."
         )
+
+        # Second opinion: the two models side by side, and whether they agree
+        gb_pred, lr_pred = result["gb_pred"], result["lr_pred"]
+        gap = abs(gb_pred - lr_pred) / predicted
+        col_gb, col_lr = st.columns(2)
+        col_gb.metric("Gradient Boosting", f"KSh {gb_pred:,.0f}")
+        col_lr.metric("Linear Regression", f"KSh {lr_pred:,.0f}")
+        if gap <= AGREE_GAP:
+            agreement = f"The two models agree: they differ by {gap:.0%}."
+            st.caption(agreement)
+        elif gap <= WIDE_GAP:
+            agreement = f"The two models differ by {gap:.0%}, a little more than usual."
+            st.caption(agreement)
+        else:
+            agreement = (f"The two models differ by {gap:.0%}, more than for 9 in 10 listings. "
+                         "Treat this estimate with extra caution.")
+            st.warning(agreement)
 
         verdict = None
         if asking_rent > 0 and predicted > 0:
@@ -296,6 +326,7 @@ with tab_estimate:
                 "prepared_for": user["name"],
                 "predicted": predicted, "low": low, "high": high,
                 "typical_error": TYPICAL_ERROR,
+                "gb_pred": gb_pred, "lr_pred": lr_pred, "agreement": agreement,
                 "asking": asking_rent if verdict else 0,
                 "verdict": verdict,
                 "neighborhood": neighborhood_label(result["neighborhood"]),
@@ -388,7 +419,8 @@ with tab_estimate:
         )
         st.altair_chart(chart)
         st.caption(
-            "This shows how much the model relied on each factor when it learned from 1,790 listings. "
+            "This shows how much the Gradient Boosting model, which carries 80% of the combined estimate, "
+            "relied on each factor when it learned from 1,790 listings. "
             "It does not show whether a factor raises or lowers the rent. "
             "Amenities, distance to the city centre and security level matter most."
         )
@@ -397,7 +429,8 @@ with tab_estimate:
 
 st.divider()
 st.caption(
-    "This estimate comes from a machine learning model trained on 1,790 Nairobi listings. "
+    "This estimate combines two machine learning models (80% Gradient Boosting, 20% Linear Regression) "
+    "trained on 1,790 Nairobi listings. "
     "The model was trained on a count of amenities per listing, so each amenity you tick "
     "counts equally. Real rents vary."
 )
