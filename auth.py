@@ -93,6 +93,8 @@ def _worksheet():
         sheet = book.worksheet("users")
     except gspread.WorksheetNotFound:
         sheet = book.add_worksheet("users", rows=1000, cols=len(HEADER))
+    if sheet.col_count < len(HEADER):
+        sheet.add_cols(len(HEADER) - sheet.col_count)  # older sheets only have 5 columns
     first_row = sheet.row_values(1)
     if not first_row:
         sheet.update(range_name="A1:F1", values=[HEADER])
