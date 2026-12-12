@@ -8,6 +8,7 @@ import streamlit as st
 
 from about import render_about
 from auth import current_user, render_login, safe_md, sign_out
+from listings import render_listings_tab, render_post_form
 from market import render_market_report
 from pdf_report import build_pdf
 
@@ -164,12 +165,19 @@ if not user:
     st.stop()
 
 welcome, out = st.columns([4, 1], vertical_alignment="center")
+user.setdefault("role", "Tenant")
 welcome.markdown(f"### Welcome, {safe_md(user['name'])} \U0001F44B")
+welcome.caption(f"Signed in as: {user['role']}")
 if out.button("Sign out"):
     sign_out()
     st.rerun()
 
-tab_estimate, tab_market, tab_about = st.tabs(["Estimate rent", "Market report", "About"])
+tab_estimate, tab_listings, tab_market, tab_about = st.tabs(
+    ["Estimate rent", "Listings", "Market report", "About"]
+)
+
+with tab_listings:
+    render_listings_tab(user, judge_price)
 
 with tab_market:
     render_market_report()
@@ -347,6 +355,9 @@ with tab_estimate:
             )
         except Exception as error:
             st.warning(f"The PDF summary could not be created ({type(error).__name__}).")
+
+        if user["role"] == "Property owner":
+            render_post_form(user, result, neighborhood_label)
 
     # ---------- Compare neighborhoods ----------
     LOW_DATA_THRESHOLD = 20  # areas with fewer listings than this get a caution note

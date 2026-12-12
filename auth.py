@@ -16,7 +16,8 @@ EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MIN_PASSWORD = 8
 MAX_FAILED_ATTEMPTS = 5
 ITERATIONS = 200_000
-HEADER = ["created_at", "name", "email", "password_hash", "last_login"]
+HEADER = ["created_at", "name", "email", "password_hash", "last_login", "role"]
+ROLES = ["Tenant", "Property owner"]
 NAIROBI = timezone(timedelta(hours=3))
 
 
@@ -71,11 +72,11 @@ class SheetStore:
                 return number, dict(zip(HEADER, row))
         return None
 
-    def add_user(self, name, email, password_hash):
+    def add_user(self, name, email, password_hash, role):
         stamp = now_text()
         # RAW stops the sheet from treating typed text as a formula
         self.ws.append_row(
-            [stamp, name, email, password_hash, stamp], value_input_option="RAW"
+            [stamp, name, email, password_hash, stamp, role], value_input_option="RAW"
         )
 
     def record_login(self, row_number):
@@ -92,8 +93,12 @@ def _worksheet():
         sheet = book.worksheet("users")
     except gspread.WorksheetNotFound:
         sheet = book.add_worksheet("users", rows=1000, cols=len(HEADER))
-    if not sheet.row_values(1):
-        sheet.update(range_name="A1:E1", values=[HEADER])
+    first_row = sheet.row_values(1)
+    if not first_row:
+        sheet.update(range_name="A1:F1", values=[HEADER])
+    elif first_row == HEADER[:-1]:
+        # an older sheet from before roles existed: add the new column heading
+        sheet.update(range_name="F1", values=[["role"]])
     return sheet
 
 
@@ -106,13 +111,15 @@ def get_store():
 
 
 # ---------- Account actions (no screen code, so they can be tested) ----------
-def create_account(store, name, email, password):
+def create_account(store, name, email, password, role="Tenant"):
     email = email.strip().lower()
     name = " ".join(name.split())[:60]
+    if role not in ROLES:
+        role = "Tenant"
     if store.find_user(email):
         return False, "An account with this email already exists. Sign in instead.", None
-    store.add_user(name, email, hash_password(password))
-    return True, "", {"name": name, "email": email}
+    store.add_user(name, email, hash_password(password), role)
+    return True, "", {"name": name, "email": email, "role": role}
 
 
 def sign_in_user(store, email, password):
@@ -127,7 +134,8 @@ def sign_in_user(store, email, password):
     except Exception:
         pass  # the login time is nice to have, not essential
     record = found[1]
-    return True, "", {"name": record["name"], "email": record["email"]}
+    role = record.get("role") if record.get("role") in ROLES else "Tenant"
+    return True, "", {"name": record["name"], "email": record["email"], "role": role}
 
 
 # ---------- Session ----------
@@ -192,6 +200,8 @@ def render_login():
             email = st.text_input("Email", key="nw_email")
             password = st.text_input("Password", type="password", key="nw_password")
             confirm = st.text_input("Confirm password", type="password", key="nw_confirm")
+            role = st.radio("I am a", ROLES, horizontal=True, key="nw_role",
+                            help="Property owners can post listings. Tenants can browse and rate them.")
             go = st.form_submit_button("Create account", type="primary")
         st.caption("We save your name and email to run this app. Your password is stored scrambled, never as typed.")
         if go:
@@ -200,7 +210,7 @@ def render_login():
                 for p in problems:
                     st.error(p)
             else:
-                ok, message, user = create_account(store, name, email, password)
+                ok, message, user = create_account(store, name, email, password, role)
                 if ok:
                     _start_session(user)
                 st.error(message)
