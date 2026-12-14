@@ -8,11 +8,31 @@ import streamlit as st
 
 from about import render_about
 from auth import current_user, render_login, safe_md, sign_out
+from feedback import render_feedback_tab
 from listings import render_listings_tab, render_post_form
 from market import render_market_report
 from pdf_report import build_pdf
 
 st.set_page_config(page_title="SmartRent Nairobi", layout="centered")
+
+# Small style touches that work in both light and dark mode
+st.markdown(
+    """
+    <style>
+    .block-container {padding-top: 2.2rem; padding-bottom: 3rem; max-width: 820px;}
+    button[data-baseweb="tab"] {padding: 10px 14px; font-weight: 600;}
+    div[data-testid="stTabs"] [role="tablist"] {gap: 4px; overflow-x: auto;}
+    div[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 14px;}
+    div[data-testid="stMetric"] {background: rgba(128,128,128,0.08); padding: 10px 14px;
+        border-radius: 12px;}
+    div[data-testid="stForm"] {border-radius: 14px;}
+    .stButton > button, .stDownloadButton > button {border-radius: 10px; font-weight: 600;}
+    h2, h3 {letter-spacing: -0.01em;}
+    footer {visibility: hidden;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # ---------- Load the saved model and lookups (runs once) ----------
@@ -172,9 +192,12 @@ if out.button("Sign out"):
     sign_out()
     st.rerun()
 
-tab_estimate, tab_listings, tab_market, tab_about = st.tabs(
-    ["Estimate rent", "Listings", "Market report", "About"]
+tab_estimate, tab_listings, tab_market, tab_about, tab_feedback = st.tabs(
+    ["Estimate rent", "Listings", "Market report", "About", "Feedback"]
 )
+
+with tab_feedback:
+    render_feedback_tab(user)
 
 with tab_listings:
     render_listings_tab(user, judge_price)

@@ -1,0 +1,7 @@
+[theme]
+primaryColor = "#1f6fd1"
+font = "sans serif"
+baseRadius = "large"
+
+[client]
+toolbarMode = "minimal"
