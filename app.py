@@ -24,9 +24,27 @@ st.markdown(
     """
     <style>
     /* hide Streamlit's top-right toolbar, menu, deploy button and footer */
-    [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"],
-    [data-testid="stAppDeployButton"], #MainMenu, footer, [class*="viewerBadge"] {display: none !important;}
+    /* (the toolbar itself stays, because the menu-reopen arrow lives inside it) */
+    [data-testid="stToolbarActions"], [data-testid="stMainMenu"], [data-testid="stDecoration"],
+    [data-testid="stStatusWidget"], [data-testid="stAppDeployButton"], .stAppDeployButton,
+    #MainMenu, footer, [class*="viewerBadge"] {display: none !important;}
     header[data-testid="stHeader"] {background: transparent;}
+    /* always show the arrow that reopens the left menu */
+    [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"] {
+        display: flex !important; visibility: visible !important; opacity: 1 !important;}
+    [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"] button {
+        background: rgba(76,154,255,0.25); border-radius: 10px; color: #ffffff;}
+
+    /* theme backup: same dark navy look even if config.toml is not picked up */
+    :root {color-scheme: dark;}
+    .stApp {background: #0e1a2b; color: #e6edf7;}
+    section[data-testid="stSidebar"] {background: #14253b;}
+    .stApp p, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+    .stApp [data-testid="stMarkdownContainer"] {color: #e6edf7;}
+    .stApp [data-baseweb="input"], .stApp [data-baseweb="input"] input,
+    .stApp [data-baseweb="select"] > div, .stApp [data-baseweb="textarea"],
+    .stApp textarea {background: #1b2f4b; color: #e6edf7;}
+    .stApp [data-testid="stNumberInput"] button {background: #1b2f4b; color: #e6edf7;}
 
     /* more breathing room */
     .block-container {padding: 2.6rem 2.4rem 4rem 2.4rem; max-width: 1120px;}
