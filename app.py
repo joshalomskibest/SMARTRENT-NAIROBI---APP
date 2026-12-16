@@ -9,26 +9,52 @@ import streamlit as st
 from about import render_about
 from auth import current_user, render_login, safe_md, sign_out
 from feedback import render_feedback_tab
+from landing import hero_html, render_how_it_works, render_landing_info
 from listings import render_listings_tab, render_post_form
 from market import render_market_report
 from pdf_report import build_pdf
 
-st.set_page_config(page_title="SmartRent Nairobi", layout="centered")
+st.set_page_config(
+    page_title="SmartRent Nairobi", page_icon="\U0001F3E0", layout="wide",
+    initial_sidebar_state="expanded",
+)
 
-# Small style touches that work in both light and dark mode
+# Style: spacing, left menu, and hiding Streamlit's own toolbar and footer
 st.markdown(
     """
     <style>
-    .block-container {padding-top: 2.2rem; padding-bottom: 3rem; max-width: 820px;}
-    button[data-baseweb="tab"] {padding: 10px 14px; font-weight: 600;}
-    div[data-testid="stTabs"] [role="tablist"] {gap: 4px; overflow-x: auto;}
-    div[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 14px;}
-    div[data-testid="stMetric"] {background: rgba(128,128,128,0.08); padding: 10px 14px;
-        border-radius: 12px;}
-    div[data-testid="stForm"] {border-radius: 14px;}
-    .stButton > button, .stDownloadButton > button {border-radius: 10px; font-weight: 600;}
-    h2, h3 {letter-spacing: -0.01em;}
-    footer {visibility: hidden;}
+    /* hide Streamlit's top-right toolbar, menu, deploy button and footer */
+    [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"],
+    [data-testid="stAppDeployButton"], #MainMenu, footer, [class*="viewerBadge"] {display: none !important;}
+    header[data-testid="stHeader"] {background: transparent;}
+
+    /* more breathing room */
+    .block-container {padding: 2.6rem 2.4rem 4rem 2.4rem; max-width: 1120px;}
+    [data-testid="stVerticalBlock"] {gap: 1.15rem;}
+    h2, h3, h4 {letter-spacing: -0.01em; margin-top: 0.6rem;}
+    div[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 16px; padding: 0.4rem;}
+    div[data-testid="stMetric"] {background: rgba(128,128,128,0.10); padding: 14px 18px;
+        border-radius: 14px;}
+    div[data-testid="stForm"] {border-radius: 16px; padding: 1.4rem;}
+    div[data-testid="stExpander"] {border-radius: 14px;}
+    .stButton > button, .stDownloadButton > button {border-radius: 10px; font-weight: 600;
+        padding: 0.55rem 1.2rem;}
+    /* sign-in tabs */
+    button[data-baseweb="tab"] {padding: 10px 18px; font-weight: 600;}
+    div[data-testid="stTabs"] [role="tablist"] {gap: 10px;}
+
+    /* left menu */
+    section[data-testid="stSidebar"] {border-right: 1px solid rgba(128,128,128,0.2);}
+    section[data-testid="stSidebar"] > div {padding: 1.4rem 0.9rem;}
+    section[data-testid="stSidebar"] div[role="radiogroup"] {gap: 6px;}
+    section[data-testid="stSidebar"] div[role="radiogroup"] label {
+        padding: 11px 14px; border-radius: 12px; width: 100%; cursor: pointer;
+        border-left: 4px solid transparent;}
+    section[data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child {display: none;}
+    section[data-testid="stSidebar"] div[role="radiogroup"] label p {font-weight: 600; font-size: 1rem;}
+    section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {background: rgba(128,128,128,0.15);}
+    section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
+        background: rgba(76,154,255,0.20); border-left: 4px solid #4c9aff;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -164,51 +190,65 @@ def build_input(sq_mtrs, bedrooms, bathrooms, age, amenity_count,
     return row
 
 
-# ---------- The page ----------
-HERO_HTML = (
-    '<div style="background: linear-gradient(120deg, #0e3d7e 0%, #257de0 55%, #00b894 100%);'
-    ' padding: 26px 24px; border-radius: 16px; margin-bottom: 18px;">'
-    '<div style="font-size: 12px; letter-spacing: 2px; text-transform: uppercase;'
-    ' color: rgba(255,255,255,0.85);">Nairobi rental intelligence</div>'
-    '<div role="heading" aria-level="1" style="margin: 6px 0 4px 0; color: #ffffff;'
-    ' font-size: 2.1rem; font-weight: 700;">SmartRent Nairobi</div>'
-    '<div style="color: rgba(255,255,255,0.92); font-size: 1.05rem;">'
-    'Know what a fair rent looks like before you sign.</div>'
-    '</div>'
-)
-st.markdown(HERO_HTML, unsafe_allow_html=True)
-
 # ---------- Sign-in gate: nothing below shows until the user has signed in ----------
 user = current_user()
 if not user:
-    render_login()
+    # no menu before sign-in
+    st.markdown(
+        "<style>section[data-testid='stSidebar'],[data-testid='stSidebarCollapsedControl'],"
+        "[data-testid='stExpandSidebarButton']{display:none !important;}</style>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(hero_html(), unsafe_allow_html=True)
+    st.write("")
+    form_col, info_col = st.columns([1, 1], gap="large")
+    with form_col:
+        render_login()
+    with info_col:
+        render_landing_info(len(load_market_rows()), len(named_areas))
+    st.write("")
+    render_how_it_works()
     st.stop()
 
-welcome, out = st.columns([4, 1], vertical_alignment="center")
 user.setdefault("role", "Tenant")
-welcome.markdown(f"### Welcome, {safe_md(user['name'])} \U0001F44B")
-welcome.caption(f"Signed in as: {user['role']}")
-if out.button("Sign out"):
-    sign_out()
-    st.rerun()
 
-tab_estimate, tab_listings, tab_market, tab_about, tab_feedback = st.tabs(
-    ["Estimate rent", "Listings", "Market report", "About", "Feedback"]
+# ---------- Left menu ----------
+HOME, LISTINGS, MARKET, ABOUT, FEEDBACK = (
+    "\U0001F3E0  Home", "\U0001F3D8\uFE0F  Listings", "\U0001F4CA  Market report",
+    "\u2139\uFE0F  About", "\U0001F4AC  Feedback",
 )
+with st.sidebar:
+    st.markdown("### SmartRent Nairobi")
+    st.caption("Nairobi rental intelligence")
+    st.write("")
+    page = st.radio("Menu", [HOME, LISTINGS, MARKET, ABOUT, FEEDBACK], key="page",
+                    label_visibility="collapsed")
+    st.write("")
+    st.divider()
+    st.markdown(f"**{safe_md(user['name'])}**")
+    st.caption(f"Signed in as {user['role']}")
+    if st.button("Sign out", use_container_width=True):
+        sign_out()
+        st.rerun()
 
-with tab_feedback:
+if page == FEEDBACK:
+    st.markdown("## Feedback")
     render_feedback_tab(user)
 
-with tab_listings:
+if page == LISTINGS:
+    st.markdown("## Listings")
     render_listings_tab(user, judge_price)
 
-with tab_market:
+if page == MARKET:
     render_market_report()
 
-with tab_about:
+if page == ABOUT:
     render_about()
 
-with tab_estimate:
+if page == HOME:
+    st.markdown(hero_html(), unsafe_allow_html=True)
+    st.write("")
+    st.markdown(f"## Welcome, {safe_md(user['name'])} \U0001F44B")
     st.write("Estimate the monthly rent of an apartment in Nairobi and its surroundings.")
 
     left, right = st.columns(2)
@@ -461,10 +501,11 @@ with tab_estimate:
 
 
 
-st.divider()
-st.caption(
-    "This estimate combines two machine learning models (80% Gradient Boosting, 20% Linear Regression) "
-    "trained on 1,790 Nairobi listings. "
-    "The model was trained on a count of amenities per listing, so each amenity you tick "
-    "counts equally. Real rents vary."
-)
+if page == HOME:
+    st.divider()
+    st.caption(
+        "This estimate combines two machine learning models (80% Gradient Boosting, 20% Linear Regression) "
+        "trained on 1,790 Nairobi listings. "
+        "The model was trained on a count of amenities per listing, so each amenity you tick "
+        "counts equally. Real rents vary."
+    )
