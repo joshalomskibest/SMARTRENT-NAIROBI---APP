@@ -8,7 +8,7 @@ import streamlit as st
 from auth import safe_md
 from listing_store import (
     LISTING_HEADER, MAX_ACTIVE_PER_OWNER, MAX_PHOTOS, PHONE_PATTERN, RATING_HEADER,
-    REPORT_HEADER, ListingStore, photo_list, prepare_image, resize_url,
+    REPORT_HEADER, ListingStore, photo_list, prepare_image, resize_url, whatsapp_link,
 )
 
 REPORT_REASONS = ["Wrong or misleading information", "Fake or spam listing",
@@ -243,6 +243,16 @@ def _render_card(store, user, row, ratings, avg, judge_price):
             if mine:
                 st.caption("This is your listing.")
             else:
+                link = whatsapp_link(
+                    row["phone"],
+                    f"Hello, I saw your listing on SmartRent Nairobi: "
+                    f"{'studio' if beds == 0 else f'{beds} bedroom'} in {row['neighborhood']}, "
+                    f"KSh {row['asking_rent']:,.0f} per month. Is it still available?",
+                )
+                if link:
+                    st.link_button("Chat on WhatsApp", link)
+                else:
+                    st.caption("Call the number above to reach the owner.")
                 _rating_form(store, user, lid)
                 _report_form(store, user, lid)
 

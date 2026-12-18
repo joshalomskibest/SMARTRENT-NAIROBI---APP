@@ -6,6 +6,7 @@ with RAW input so text typed by users can never be turned into a spreadsheet for
 import io
 import re
 import uuid
+from urllib.parse import quote
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -31,6 +32,29 @@ LISTING_STATUSES = ("active", "under review", "removed")
 EDITABLE_FIELDS = {"phone", "asking_rent", "description", "status"}
 PHONE_PATTERN = re.compile(r"^\+?[0-9][0-9 ]{7,16}$")
 CLOUDINARY_PREFIX = "https://res.cloudinary.com/"
+
+
+def whatsapp_number(phone):
+    """Phone as digits for a WhatsApp link (country code first), or None if it can't be used."""
+    text = str(phone).strip()
+    international = text.startswith("+")
+    digits = re.sub(r"\D", "", text)
+    if re.fullmatch(r"0[17]\d{8}", digits):          # 0712 345 678
+        return "254" + digits[1:]
+    if re.fullmatch(r"[17]\d{8}", digits) and not international:   # 712 345 678
+        return "254" + digits
+    if re.fullmatch(r"254[17]\d{8}", digits):         # 254712345678 or +254...
+        return digits
+    if international and 8 <= len(digits) <= 15:      # another country's number
+        return digits
+    return None
+
+
+def whatsapp_link(phone, message):
+    number = whatsapp_number(phone)
+    if not number:
+        return None
+    return f"https://wa.me/{number}?text={quote(message)}"
 
 
 def now_text():
