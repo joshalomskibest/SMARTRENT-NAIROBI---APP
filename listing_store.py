@@ -27,6 +27,7 @@ MAX_SIDE = 1600
 MAX_PIXELS = 40_000_000
 MAX_ACTIVE_PER_OWNER = 10
 REPORTS_TO_HIDE = 3
+LISTING_STATUSES = ("active", "under review", "removed")
 EDITABLE_FIELDS = {"phone", "asking_rent", "description", "status"}
 PHONE_PATTERN = re.compile(r"^\+?[0-9][0-9 ]{7,16}$")
 CLOUDINARY_PREFIX = "https://res.cloudinary.com/"
@@ -147,6 +148,19 @@ class ListingStore:
         row = self._find_row(self.listings_ws, {0: listing_id})
         if row is not None:
             self._write_cell(self.listings_ws, LISTING_HEADER, row, "status", status)
+
+    def admin_set_status(self, listing_id, status):
+        """Used only by the admin page: set any listing to active, under review or removed."""
+        if status not in LISTING_STATUSES:
+            raise ValueError("Unknown status.")
+        row = self._find_row(self.listings_ws, {0: listing_id})
+        if row is None:
+            raise KeyError("Listing not found.")
+        self._write_cell(self.listings_ws, LISTING_HEADER, row, "status", status)
+
+    def reports(self):
+        df = _frame(self.reports_ws, REPORT_HEADER)
+        return df[df["listing_id"].ne("")].reset_index(drop=True)
 
     # ----- ratings -----
     def ratings(self):

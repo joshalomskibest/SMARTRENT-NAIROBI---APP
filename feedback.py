@@ -26,6 +26,14 @@ def _worksheet():
     return ws
 
 
+def load_feedback():
+    import pandas as pd
+
+    rows = _worksheet().get_all_values()[1:]
+    padded = [(r + [""] * len(HEADER))[: len(HEADER)] for r in rows]
+    return pd.DataFrame(padded, columns=HEADER).iloc[::-1].reset_index(drop=True)
+
+
 def save_feedback(user, kind, stars, message, reply_ok):
     _worksheet().append_row(
         [now_text(), user["name"], user["email"], kind, stars or "", message, "yes" if reply_ok else "no"],

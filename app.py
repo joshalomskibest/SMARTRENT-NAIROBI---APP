@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from about import render_about
+from admin import is_admin, render_admin
 from auth import current_user, render_login, safe_md, sign_out
 from feedback import render_feedback_tab
 from landing import hero_html, render_how_it_works, render_landing_info
@@ -242,7 +243,9 @@ with st.sidebar:
     st.markdown("### SmartRent Nairobi")
     st.caption("Nairobi rental intelligence")
     st.write("")
-    page = st.radio("Menu", [HOME, LISTINGS, MARKET, ABOUT, FEEDBACK, PRIVACY], key="page",
+    ADMIN = "\U0001F6E0\uFE0F  Admin"
+    menu = [HOME, LISTINGS, MARKET, ABOUT, FEEDBACK, PRIVACY] + ([ADMIN] if is_admin(user) else [])
+    page = st.radio("Menu", menu, key="page",
                     label_visibility="collapsed")
     st.write("")
     st.divider()
@@ -255,6 +258,9 @@ with st.sidebar:
 if page == FEEDBACK:
     st.markdown("## Feedback")
     render_feedback_tab(user)
+
+if page == ADMIN:
+    render_admin(user)
 
 if page == PRIVACY:
     st.markdown("## Privacy and terms")
