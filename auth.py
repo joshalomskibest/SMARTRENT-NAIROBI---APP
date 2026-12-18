@@ -205,7 +205,8 @@ def render_login():
             role = st.radio("I am a", ROLES, horizontal=True, key="nw_role",
                             help="Property owners can post listings. Tenants can browse and rate them.")
             go = st.form_submit_button("Create account", type="primary")
-        st.caption("We save your name and email to run this app. Your password is stored scrambled, never as typed.")
+        st.caption("We save your name and email to run this app. Your password is stored scrambled, never as typed. "
+                   "By creating an account you agree to the Privacy and terms (open it below).")
         if go:
             problems = check_details(email, password, name=name, confirm=confirm)
             if problems:

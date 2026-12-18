@@ -12,6 +12,7 @@ from feedback import render_feedback_tab
 from landing import hero_html, render_how_it_works, render_landing_info
 from listings import render_listings_tab, render_post_form
 from market import render_market_report
+from privacy import render_privacy
 from pdf_report import build_pdf
 
 st.set_page_config(
@@ -222,6 +223,8 @@ if not user:
     form_col, info_col = st.columns([1, 1], gap="large")
     with form_col:
         render_login()
+        with st.expander("Privacy and terms"):
+            render_privacy()
     with info_col:
         render_landing_info(len(load_market_rows()), len(named_areas))
     st.write("")
@@ -231,15 +234,15 @@ if not user:
 user.setdefault("role", "Tenant")
 
 # ---------- Left menu ----------
-HOME, LISTINGS, MARKET, ABOUT, FEEDBACK = (
+HOME, LISTINGS, MARKET, ABOUT, FEEDBACK, PRIVACY = (
     "\U0001F3E0  Home", "\U0001F3D8\uFE0F  Listings", "\U0001F4CA  Market report",
-    "\u2139\uFE0F  About", "\U0001F4AC  Feedback",
+    "\u2139\uFE0F  About", "\U0001F4AC  Feedback", "\U0001F512  Privacy and terms",
 )
 with st.sidebar:
     st.markdown("### SmartRent Nairobi")
     st.caption("Nairobi rental intelligence")
     st.write("")
-    page = st.radio("Menu", [HOME, LISTINGS, MARKET, ABOUT, FEEDBACK], key="page",
+    page = st.radio("Menu", [HOME, LISTINGS, MARKET, ABOUT, FEEDBACK, PRIVACY], key="page",
                     label_visibility="collapsed")
     st.write("")
     st.divider()
@@ -252,6 +255,10 @@ with st.sidebar:
 if page == FEEDBACK:
     st.markdown("## Feedback")
     render_feedback_tab(user)
+
+if page == PRIVACY:
+    st.markdown("## Privacy and terms")
+    render_privacy()
 
 if page == LISTINGS:
     st.markdown("## Listings")
