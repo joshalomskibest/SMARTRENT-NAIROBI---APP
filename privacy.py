@@ -51,7 +51,7 @@ You may ask to see, correct or delete your data, or to remove a listing or revie
 2. **Listings are unverified.** Owners post them and we have not checked them. Visit the property and confirm details before you pay any money. Never pay a deposit or rent for a property you have not seen.
 3. **Owners are responsible** for the accuracy of their listings, for having the right to list the property, and for photos that show no people or vehicle number plates.
 4. **Be honest and respectful.** Do not post false, misleading, offensive or illegal content, or spam. Ratings must reflect your own experience.
-5. **We may remove** listings, ratings or accounts that break these rules or are reported by several users.
+5. **We may remove** listings, ratings or accounts that break these rules or are reported by several users. Listings are hidden after 60 days unless the owner renews them.
 6. **No payments** are handled in this app. Any agreement is between the tenant and the owner.
 7. **Use by adults.** The app is meant for people aged 18 and over.
 8. **Student project.** It is provided as is, without warranty, and may change or be taken offline. We are not liable for losses from relying on estimates or listings.

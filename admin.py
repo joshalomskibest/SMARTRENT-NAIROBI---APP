@@ -26,7 +26,7 @@ def render_admin(user):
         st.error(f"Listings storage is not available ({error}).")
         return
     try:
-        listings = store.listings(LISTING_STATUSES)
+        listings = store.listings(LISTING_STATUSES, include_expired=True)
         reports = store.reports()
         feedback = load_feedback()
         users = auth.get_store()[0]
@@ -41,7 +41,7 @@ def render_admin(user):
 
     a, b, c, d, e = st.columns(5)
     a.metric("Accounts", user_count)
-    b.metric("Active listings", int((listings["status"] == "active").sum()))
+    b.metric("Live listings", int(((listings["status"] == "active") & (listings["days_left"] > 0)).sum()))
     c.metric("Under review", int((listings["status"] == "under review").sum()))
     d.metric("Reports", len(reports))
     e.metric("Feedback", len(feedback))
@@ -52,7 +52,7 @@ def render_admin(user):
         if listings.empty:
             st.info("No listings yet.")
         else:
-            shown = listings[["listing_id", "status", "neighborhood", "bedrooms", "asking_rent",
+            shown = listings[["listing_id", "status", "days_left", "neighborhood", "bedrooms", "asking_rent",
                               "owner_name", "owner_email", "phone", "created_at"]]
             st.dataframe(shown, use_container_width=True, hide_index=True)
             counts = reports.groupby("listing_id").size() if not reports.empty else {}

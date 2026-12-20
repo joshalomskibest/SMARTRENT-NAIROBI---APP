@@ -17,7 +17,7 @@ NAIROBI = timezone(timedelta(hours=3))
 LISTING_HEADER = [
     "listing_id", "created_at", "owner_email", "owner_name", "phone", "neighborhood",
     "bedrooms", "bathrooms", "size_sqm", "building_age", "security", "amenities",
-    "asking_rent", "estimated_rent", "description", "photo_urls", "status",
+    "asking_rent", "estimated_rent", "description", "photo_urls", "status", "renewed_at",
 ]
 RATING_HEADER = ["listing_id", "tenant_email", "tenant_name", "stars", "comment", "created_at"]
 REPORT_HEADER = ["created_at", "listing_id", "reporter_email", "reason"]
@@ -29,7 +29,9 @@ MAX_PIXELS = 40_000_000
 MAX_ACTIVE_PER_OWNER = 10
 REPORTS_TO_HIDE = 3
 LISTING_STATUSES = ("active", "under review", "removed")
-EDITABLE_FIELDS = {"phone", "asking_rent", "description", "status"}
+EDITABLE_FIELDS = {"phone", "asking_rent", "description", "status", "renewed_at"}
+EXPIRY_DAYS = 60
+EXPIRY_WARNING_DAYS = 7
 PHONE_PATTERN = re.compile(r"^\+?[0-9][0-9 ]{7,16}$")
 CLOUDINARY_PREFIX = "https://res.cloudinary.com/"
 
@@ -55,6 +57,17 @@ def whatsapp_link(phone, message):
     if not number:
         return None
     return f"https://wa.me/{number}?text={quote(message)}"
+
+
+def days_left(created_at, renewed_at, now=None):
+    """Whole days before a listing expires. 0 or less means it has expired."""
+    start_text = (str(renewed_at).strip() or str(created_at).strip())
+    try:
+        start = datetime.strptime(start_text, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return EXPIRY_DAYS  # unreadable date: do not hide the listing by mistake
+    now = now or datetime.now(NAIROBI).replace(tzinfo=None)
+    return EXPIRY_DAYS - int((now - start).total_seconds() // 86400)
 
 
 def now_text():
@@ -124,12 +137,20 @@ class ListingStore:
         self.reports_ws = reports_ws
 
     # ----- listings -----
-    def listings(self, statuses=("active",)):
+    def listings(self, statuses=("active",), include_expired=False):
+        """Listings with the given statuses. Expired ones are left out unless asked for."""
         df = _frame(self.listings_ws, LISTING_HEADER)
         for col in ("bedrooms", "bathrooms", "size_sqm", "building_age", "asking_rent", "estimated_rent"):
             df[col] = pd.to_numeric(df[col], errors="coerce")
-        df = df[df["status"].isin(statuses) & df["listing_id"].ne("")]
+        df = df[df["status"].isin(statuses) & df["listing_id"].ne("")].copy()
+        df["days_left"] = [days_left(c, r) for c, r in zip(df["created_at"], df["renewed_at"])]
+        if not include_expired:
+            df = df[df["days_left"] > 0]
         return df.sort_values("created_at", ascending=False).reset_index(drop=True)
+
+    def renew_listing(self, listing_id, owner_email):
+        """Owner renews a listing: it stays visible for another EXPIRY_DAYS days."""
+        self.update_listing(listing_id, owner_email, renewed_at=now_text())
 
     def count_active_for(self, owner_email):
         df = self.listings(("active", "under review"))
@@ -142,6 +163,7 @@ class ListingStore:
             d["neighborhood"], d["bedrooms"], d["bathrooms"], d["size_sqm"], d["building_age"],
             d["security"], "; ".join(d["amenities"]), round(d["asking_rent"]),
             round(d["estimated_rent"]), d["description"], ", ".join(photo_urls), "active",
+            now_text(),
         ]
         self.listings_ws.append_row(row, value_input_option="RAW")
         return listing_id

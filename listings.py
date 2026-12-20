@@ -7,7 +7,7 @@ import streamlit as st
 
 from auth import safe_md
 from listing_store import (
-    LISTING_HEADER, MAX_ACTIVE_PER_OWNER, MAX_PHOTOS, PHONE_PATTERN, RATING_HEADER,
+    EXPIRY_DAYS, EXPIRY_WARNING_DAYS, LISTING_HEADER, MAX_ACTIVE_PER_OWNER, MAX_PHOTOS, PHONE_PATTERN, RATING_HEADER,
     REPORT_HEADER, ListingStore, photo_list, prepare_image, resize_url, whatsapp_link,
 )
 
@@ -31,7 +31,10 @@ def _store():
             ws = book.worksheet(name)
         except gspread.WorksheetNotFound:
             ws = book.add_worksheet(name, rows=1000, cols=len(header))
-        if not ws.row_values(1):
+        if ws.col_count < len(header):
+            ws.add_cols(len(header) - ws.col_count)  # a column was added in a later version
+        first_row = ws.row_values(1)
+        if first_row != header and (not first_row or first_row == header[: len(first_row)]):
             ws.update(range_name=f"A1:{chr(64 + len(header))}1", values=[header])
         sheets.append(ws)
     return ListingStore(*sheets)
@@ -56,7 +59,7 @@ def load_ratings(_store_obj):
 
 @st.cache_data(ttl=30, show_spinner=False)
 def load_my_listings(_store_obj, email):
-    df = _store_obj.listings(("active", "under review"))
+    df = _store_obj.listings(("active", "under review"), include_expired=True)
     return df[df["owner_email"].str.lower() == email.lower()].reset_index(drop=True)
 
 
@@ -175,6 +178,11 @@ def render_listings_tab(user, judge_price):
         return
 
     if is_owner:
+        mine = load_my_listings(store, user["email"])
+        soon = mine[(mine["status"] == "active") & (mine["days_left"] <= EXPIRY_WARNING_DAYS)]
+        if len(soon):
+            st.warning(f"{len(soon)} of your listings expire within {EXPIRY_WARNING_DAYS} days "
+                       "or have expired. Open 'Manage your listings' to renew them.")
         _render_manage(store, user)
 
     st.write("Properties posted by owners. Listings are **unverified**: visit before you pay anything.")
@@ -219,7 +227,8 @@ def _render_card(store, user, row, ratings, avg, judge_price):
         c2.markdown(f"**{'Studio' if beds == 0 else f'{beds} bedroom'} in {safe_md(row['neighborhood'])}**")
         c2.markdown(f"### KSh {row['asking_rent']:,.0f} / month")
         c2.caption(f"{VERDICT_TEXT[verdict]} compared with the model estimate of "
-                   f"KSh {row['estimated_rent']:,.0f}  |  Unverified")
+                   f"KSh {row['estimated_rent']:,.0f}  |  Unverified  |  "
+                   f"Posted or renewed {max(EXPIRY_DAYS - int(row['days_left']), 0)} days ago")
         if lid in avg.index:
             c2.write(f"{_stars(avg.loc[lid, 'mean'])} {avg.loc[lid, 'mean']:.1f} "
                      f"({int(avg.loc[lid, 'count'])} ratings)")
@@ -291,8 +300,22 @@ def _render_manage(store, user):
             st.caption("You have no listings. Get an estimate, then post it from the Estimate tab.")
         for _, row in mine.iterrows():
             lid = row["listing_id"]
-            st.markdown(f"**{safe_md(row['neighborhood'])}**, {int(row['bedrooms'])} bed "
-                        f"({row['status']})")
+            left = int(row["days_left"])
+            if row["status"] != "active":
+                note = row["status"]
+            elif left <= 0:
+                note = "expired, hidden from tenants"
+            else:
+                note = f"active, expires in {left} days"
+            st.markdown(f"**{safe_md(row['neighborhood'])}**, {int(row['bedrooms'])} bed ({note})")
+            if row["status"] == "active" and left <= EXPIRY_WARNING_DAYS * 2:
+                if st.button(f"Renew for {EXPIRY_DAYS} days", key=f"renew_{lid}"):
+                    try:
+                        store.renew_listing(lid, user["email"])
+                        refresh()
+                        st.rerun()
+                    except Exception as error:
+                        st.error(f"Could not renew ({type(error).__name__}).")
             with st.form(f"edit_{lid}"):
                 rent = st.number_input("Asking rent (KSh)", min_value=1000,
                                        value=int(row["asking_rent"]), step=1000)
