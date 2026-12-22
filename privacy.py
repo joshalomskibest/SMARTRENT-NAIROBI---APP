@@ -28,6 +28,7 @@ This page explains what the app stores and the rules for using it.
 | Listings you post: area, size, rent, description, phone number, photos | To show them to tenants |
 | Ratings, comments and reports you submit | To show reviews and keep listings honest |
 | Feedback you send, with your name and email | To improve the app and reply if you allow it |
+| Your email, if you ask for a password reset | So the app owner can confirm it is you and help you |
 
 The rent estimates you request are not saved. A PDF summary is created on your device only when you press the download button.
 

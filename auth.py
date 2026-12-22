@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import os
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import streamlit as st
@@ -16,7 +17,7 @@ EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MIN_PASSWORD = 8
 MAX_FAILED_ATTEMPTS = 5
 ITERATIONS = 200_000
-HEADER = ["created_at", "name", "email", "password_hash", "last_login", "role"]
+HEADER = ["created_at", "name", "email", "password_hash", "last_login", "role", "must_change"]
 ROLES = ["Tenant", "Property owner"]
 NAIROBI = timezone(timedelta(hours=3))
 
@@ -69,7 +70,7 @@ class SheetStore:
         email = email.strip().lower()
         for number, row in enumerate(self.ws.get_all_values()[1:], start=2):
             if len(row) >= 4 and row[2].strip().lower() == email:
-                return number, dict(zip(HEADER, row))
+                return number, dict(zip(HEADER, row + [""] * len(HEADER)))
         return None
 
     def add_user(self, name, email, password_hash, role):
@@ -80,7 +81,16 @@ class SheetStore:
         )
 
     def record_login(self, row_number):
-        self.ws.update_cell(row_number, HEADER.index("last_login") + 1, now_text())
+        self._set(row_number, "last_login", now_text())
+
+    def set_password(self, row_number, password_hash, must_change):
+        """Save a new password hash. must_change="yes" makes the user choose their own next."""
+        self._set(row_number, "password_hash", password_hash)
+        self._set(row_number, "must_change", "yes" if must_change else "")
+
+    def _set(self, row_number, column, value):
+        cell = f"{chr(65 + HEADER.index(column))}{row_number}"
+        self.ws.update(range_name=cell, values=[[value]], value_input_option="RAW")
 
 
 @st.cache_resource
@@ -96,11 +106,9 @@ def _worksheet():
     if sheet.col_count < len(HEADER):
         sheet.add_cols(len(HEADER) - sheet.col_count)  # older sheets only have 5 columns
     first_row = sheet.row_values(1)
-    if not first_row:
-        sheet.update(range_name="A1:F1", values=[HEADER])
-    elif first_row == HEADER[:-1]:
-        # an older sheet from before roles existed: add the new column heading
-        sheet.update(range_name="F1", values=[["role"]])
+    if not first_row or (len(first_row) < len(HEADER) and first_row == HEADER[: len(first_row)]):
+        # a new sheet, or an older one from before a column was added: write the full heading
+        sheet.update(range_name=f"A1:{chr(64 + len(HEADER))}1", values=[HEADER])
     return sheet
 
 
@@ -121,7 +129,7 @@ def create_account(store, name, email, password, role="Tenant"):
     if store.find_user(email):
         return False, "An account with this email already exists. Sign in instead.", None
     store.add_user(name, email, hash_password(password), role)
-    return True, "", {"name": name, "email": email, "role": role}
+    return True, "", {"name": name, "email": email, "role": role, "must_change": False}
 
 
 def sign_in_user(store, email, password):
@@ -137,7 +145,42 @@ def sign_in_user(store, email, password):
         pass  # the login time is nice to have, not essential
     record = found[1]
     role = record.get("role") if record.get("role") in ROLES else "Tenant"
-    return True, "", {"name": record["name"], "email": record["email"], "role": role}
+    return True, "", {"name": record["name"], "email": record["email"], "role": role,
+                      "must_change": record.get("must_change") == "yes"}
+
+
+# ---------- Password changes and resets ----------
+TEMP_ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no look-alike letters
+
+
+def generate_temp_password(length=12):
+    return "".join(secrets.choice(TEMP_ALPHABET) for _ in range(length))
+
+
+def admin_reset_password(store, email):
+    """Set a random temporary password. Returns (ok, temp_password_or_message)."""
+    found = store.find_user(email)
+    if not found:
+        return False, "No account with that email."
+    temp = generate_temp_password()
+    store.set_password(found[0], hash_password(temp), must_change=True)
+    return True, temp
+
+
+def change_password(store, email, new_password, current_password=None):
+    """Let a user choose a new password. Pass current_password except right after a reset."""
+    found = store.find_user(email)
+    if not found:
+        return False, "Account not found."
+    stored = found[1]["password_hash"]
+    if current_password is not None and not verify_password(current_password, stored):
+        return False, "The current password is not correct."
+    if len(new_password) < MIN_PASSWORD:
+        return False, f"Use a password of at least {MIN_PASSWORD} characters."
+    if verify_password(new_password, stored):
+        return False, "Choose a password different from the current one."
+    store.set_password(found[0], hash_password(new_password), must_change=False)
+    return True, ""
 
 
 # ---------- Session ----------
@@ -148,6 +191,68 @@ def current_user():
 def sign_out():
     st.session_state.pop("user", None)
     st.session_state.pop("result", None)
+
+
+def render_change_password(user, forced=False):
+    """Change-password form. forced=True is shown right after an admin reset."""
+    store, error = get_store()
+    if store is None:
+        st.error(f"Accounts are not available right now ({error}).")
+        return
+    with st.form("forced_pw_form" if forced else "change_pw_form", clear_on_submit=not forced):
+        current = None if forced else st.text_input("Current password", type="password", key="cp_cur")
+        new = st.text_input("New password", type="password", key="cp_new")
+        confirm = st.text_input("Confirm new password", type="password", key="cp_conf")
+        go = st.form_submit_button("Save new password", type="primary")
+    if not go:
+        return
+    if st.session_state.get("failed_attempts", 0) >= MAX_FAILED_ATTEMPTS:
+        st.error("Too many unsuccessful attempts. Sign out and try again later.")
+    elif new != confirm:
+        st.error("The two passwords do not match.")
+    else:
+        ok, message = change_password(store, user["email"], new, current)
+        if ok:
+            st.session_state["user"] = {**user, "must_change": False}
+            st.session_state["failed_attempts"] = 0
+            if forced:
+                st.rerun()
+            st.success("Your password has been changed.")
+        else:
+            if current is not None and "current" in message:
+                st.session_state["failed_attempts"] = st.session_state.get("failed_attempts", 0) + 1
+            st.error(message)
+
+
+def render_forgot_password():
+    """Request a reset from the sign-in page. The app owner confirms who you are, then helps you."""
+    from resets import get_reset_store, request_reset
+
+    with st.expander("Forgot your password?"):
+        st.caption("Enter your account email. The app owner will confirm it is you and give you "
+                   "a temporary password, which you must change when you sign in.")
+        with st.form("forgot_form", clear_on_submit=True):
+            email = st.text_input("Account email", key="fp_email")
+            go = st.form_submit_button("Request a reset")
+        if not go:
+            return
+        sent = st.session_state.get("reset_requests", 0)
+        if not EMAIL_PATTERN.match(email.strip()):
+            st.error("Enter an email in the form name@example.com.")
+        elif sent >= 3:
+            st.warning("You have already sent several requests. Please wait for the app owner.")
+        else:
+            users, _ = get_store()
+            resets, _ = get_reset_store()
+            try:
+                if users is not None and resets is not None:
+                    request_reset(users, resets, email)
+                st.session_state["reset_requests"] = sent + 1
+                # same answer whether or not the account exists, so emails cannot be guessed
+                st.success("If an account with that email exists, the app owner has been notified. "
+                           "Contact them so they can confirm it is you.")
+            except Exception as err:
+                st.error(f"The request could not be sent ({type(err).__name__}). Try again later.")
 
 
 def safe_md(text):
@@ -195,6 +300,7 @@ def render_login():
                     _start_session(user)
                 st.session_state["failed_attempts"] = st.session_state.get("failed_attempts", 0) + 1
                 st.error(message)
+        render_forgot_password()
 
     with tab_new:
         with st.form("create_form"):

@@ -8,7 +8,7 @@ import streamlit as st
 
 from about import render_about
 from admin import is_admin, render_admin
-from auth import current_user, render_login, safe_md, sign_out
+from auth import current_user, render_change_password, render_login, safe_md, sign_out
 from feedback import render_feedback_tab
 from landing import hero_html, render_how_it_works, render_landing_info
 from listings import render_listings_tab, render_post_form
@@ -234,6 +234,23 @@ if not user:
 
 user.setdefault("role", "Tenant")
 
+# After an admin reset the user must choose their own password before using the app
+if user.get("must_change"):
+    st.markdown(
+        "<style>section[data-testid='stSidebar'],[data-testid='stSidebarCollapsedControl'],"
+        "[data-testid='stExpandSidebarButton']{display:none !important;}</style>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(hero_html(), unsafe_allow_html=True)
+    st.write("")
+    st.markdown("## Choose a new password")
+    st.write("You signed in with a temporary password. Choose your own to continue.")
+    render_change_password(user, forced=True)
+    if st.button("Sign out"):
+        sign_out()
+        st.rerun()
+    st.stop()
+
 # ---------- Left menu ----------
 HOME, LISTINGS, MARKET, ABOUT, FEEDBACK, PRIVACY = (
     "\U0001F3E0  Home", "\U0001F3D8\uFE0F  Listings", "\U0001F4CA  Market report",
@@ -249,6 +266,8 @@ with st.sidebar:
                     label_visibility="collapsed")
     st.write("")
     st.divider()
+    with st.expander("Change password"):
+        render_change_password(user)
     st.markdown(f"**{safe_md(user['name'])}**")
     st.caption(f"Signed in as {user['role']}")
     if st.button("Sign out", use_container_width=True):
