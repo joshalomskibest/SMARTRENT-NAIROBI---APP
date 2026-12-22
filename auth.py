@@ -224,35 +224,45 @@ def render_change_password(user, forced=False):
             st.error(message)
 
 
-def render_forgot_password():
-    """Request a reset from the sign-in page. The app owner confirms who you are, then helps you."""
+@st.dialog("Recover password")
+def _recover_dialog():
+    """Pop-up window for a password reset request."""
     from resets import get_reset_store, request_reset
 
-    with st.expander("Forgot your password?"):
-        st.caption("Enter your account email. The app owner will confirm it is you and give you "
-                   "a temporary password, which you must change when you sign in.")
-        with st.form("forgot_form", clear_on_submit=True):
-            email = st.text_input("Account email", key="fp_email")
-            go = st.form_submit_button("Request a reset")
-        if not go:
-            return
-        sent = st.session_state.get("reset_requests", 0)
-        if not EMAIL_PATTERN.match(email.strip()):
-            st.error("Enter an email in the form name@example.com.")
-        elif sent >= 3:
-            st.warning("You have already sent several requests. Please wait for the app owner.")
-        else:
-            users, _ = get_store()
-            resets, _ = get_reset_store()
-            try:
-                if users is not None and resets is not None:
-                    request_reset(users, resets, email)
-                st.session_state["reset_requests"] = sent + 1
-                # same answer whether or not the account exists, so emails cannot be guessed
-                st.success("If an account with that email exists, the app owner has been notified. "
-                           "Contact them so they can confirm it is you.")
-            except Exception as err:
-                st.error(f"The request could not be sent ({type(err).__name__}). Try again later.")
+    st.write("Enter the email of your account. The app owner will confirm it is you and give you "
+             "a temporary password, which you must change when you sign in.")
+    with st.form("forgot_form", clear_on_submit=True, border=False):
+        email = st.text_input("Email", key="fp_email")
+        go = st.form_submit_button("Send request", type="primary", use_container_width=True)
+    if not go:
+        return
+    sent = st.session_state.get("reset_requests", 0)
+    if not EMAIL_PATTERN.match(email.strip()):
+        st.error("Enter an email in the form name@example.com.")
+    elif sent >= 3:
+        st.warning("You have already sent several requests. Please wait for the app owner.")
+    else:
+        users, _ = get_store()
+        resets, _ = get_reset_store()
+        try:
+            if users is not None and resets is not None:
+                request_reset(users, resets, email)
+            st.session_state["reset_requests"] = sent + 1
+            # same answer whether or not the account exists, so emails cannot be guessed
+            st.success("If an account with that email exists, the app owner has been notified. "
+                       "Contact them so they can confirm it is you.")
+        except Exception as err:
+            st.error(f"The request could not be sent ({type(err).__name__}). Try again later.")
+
+
+def render_forgot_password():
+    """A link-style button under the sign-in form that opens the recovery window."""
+    try:
+        clicked = st.button("Forgot your password?", type="tertiary", key="forgot_open")
+    except Exception:  # older Streamlit without the link-style button
+        clicked = st.button("Forgot your password?", key="forgot_open")
+    if clicked:
+        _recover_dialog()
 
 
 def safe_md(text):
